@@ -1,0 +1,57 @@
+---
+- name: Create new VM using virsh
+  hosts: localhost
+  become: yes
+  vars:
+    vm_name: "new-vm"
+    vm_memory: 2048
+    vm_vcpus: 2
+    vm_disk_size: 20G
+    vm_os_variant: "ubuntu22.04"
+    base_image: "/var/lib/libvirt/images/base.qcow2"
+    
+  tasks:
+    - name: Create VM disk image
+      command: >
+        qemu-img create -f qcow2 
+        /var/lib/libvirt/images/{{ vm_name }}.qcow2 
+        {{ vm_disk_size }}
+      args:
+        creates: "/var/lib/libvirt/images/{{ vm_name }}.qcow2"
+    
+    - name: Copy base image if exists
+      copy:
+        src: "{{ base_image }}"
+        dest: "/var/lib/libvirt/images/{{ vm_name }}.qcow2"
+        remote_src: yes
+      when: base_image is defined
+      ignore_errors: yes
+    
+    - name: Create VM using virt-install
+      command: >
+        virt-install
+        --name {{ vm_name }}
+        --memory {{ vm_memory }}
+        --vcpus {{ vm_vcpus }}
+        --disk /var/lib/libvirt/images/{{ vm_name }}.qcow2,format=qcow2
+        --os-variant {{ vm_os_variant }}
+        --network network=default
+        --graphics none
+        --console pty,target_type=serial
+        --import
+        --noautoconsole
+      register: vm_creation
+      failed_when: false
+    
+    - name: Start VM
+      command: virsh start {{ vm_name }}
+      when: vm_creation.rc == 0
+      ignore_errors: yes
+    
+    - name: Display VM info
+      command: virsh dominfo {{ vm_name }}
+      register: vm_info
+    
+    - name: Show VM details
+      debug:
+        var: vm_info.stdout_lines

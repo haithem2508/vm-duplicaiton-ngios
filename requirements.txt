@@ -1,0 +1,2 @@
+pysnmp==4.4.12
+ansible>=2.9.0
